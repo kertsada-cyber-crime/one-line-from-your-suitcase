@@ -1,39 +1,68 @@
-"""One line spoken by a suitcase right after the trip.
+"""Suitcase's one-liner, spoken right after the trip.
 
-Writes exactly one line to /output/entry.txt (or the path given as the
-first argument / $OUTPUT_PATH): a deadpan, tired suitcase accusing its
-owner of sitting on it to close it, dragging it through airports, then
-leaving it unopened by the door for a week.
+The entry is a single deadpan line: a tired suitcase telling its owner
+it was sat on to force it shut, dragged through two airports, then left
+unopened by the door for a week -- until it stopped being luggage and
+became furniture.
+
+Running this module writes that line, byte for byte, to the destination
+file (default ``/output/entry.txt``). The line is 147 characters, one
+line, with no trailing newline.
 """
+
+from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
 
-ENTRY = (
-    "You sat on me to close me, dragged me through two airports, "
-    "and left me by the door for a week. "
-    "I am not your suitcase anymore. I am furniture now."
-)
+# The three beats of the complaint, kept as separate fragments so the
+# wording stays easy to review; joined with plain spaces below.
+_OPENING = "You sat on me to close me, dragged me through two airports,"
+_MIDDLE = "and left me by the door for a week."
+_CLOSING = "I am not your suitcase anymore. I am furniture now."
+
+# Competition limits for a one-line entry.
+MAX_CHARS = 160
+DEFAULT_DESTINATION = Path("/output/entry.txt")
 
 
-def main() -> int:
-    if not (1 <= len(ENTRY) <= 160):
-        raise SystemExit(f"entry must be 1-160 characters, got {len(ENTRY)}")
-    if "\n" in ENTRY or "\r" in ENTRY:
-        raise SystemExit("entry must be a single line")
-    if not ENTRY.strip():
+def build_line() -> str:
+    """Assemble the suitcase's line from its three fragments."""
+    return " ".join((_OPENING, _MIDDLE, _CLOSING))
+
+
+def check_line(line: str) -> None:
+    """Reject anything that is not exactly one non-empty line in range."""
+    if not line.strip():
         raise SystemExit("entry must not be only whitespace")
+    if not 1 <= len(line) <= MAX_CHARS:
+        raise SystemExit(
+            f"entry must be 1-{MAX_CHARS} characters, got {len(line)}"
+        )
+    if "\n" in line or "\r" in line:
+        raise SystemExit("entry must be a single line")
 
-    out_path = sys.argv[1] if len(sys.argv) > 1 else os.environ.get(
-        "OUTPUT_PATH", "/output/entry.txt"
-    )
-    parent = os.path.dirname(os.path.abspath(out_path))
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    with open(out_path, "w", encoding="utf-8") as f:
-        f.write(ENTRY)
+
+def resolve_destination(argv: list[str]) -> Path:
+    """Pick the output file: CLI argument wins, then $OUTPUT_PATH."""
+    if len(argv) > 1:
+        return Path(argv[1])
+    return Path(os.environ.get("OUTPUT_PATH", str(DEFAULT_DESTINATION)))
+
+
+def save_line(line: str, destination: Path) -> None:
+    """Write the line exactly as-is, creating parent folders as needed."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(line, encoding="utf-8")
+
+
+def run(argv: list[str]) -> int:
+    line = build_line()
+    check_line(line)
+    save_line(line, resolve_destination(argv))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run(sys.argv))
